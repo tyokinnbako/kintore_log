@@ -1,10 +1,10 @@
 #!/usr/bin/python3
-# Copyright (c) 2026 Akira Niitsuma
+# SPDX-FileCopyrightText: 2026 Akira Niitsuma
 # SPDX-License-Identifier: MIT
 """筋トレ記録から部位バランスと回復日数を出すコマンド。"""
 
 import sys
-from datetime import date
+from datetime import datetime
 
 MUSCLES = ["chest", "back", "shoulders", "arms", "legs", "abs"]
 
@@ -36,13 +36,14 @@ def analyze(workouts):
         if not dates:
             lines.append(f"{muscle} - 未記録")
             continue
-        passed = (date.fromisoformat(today) - date.fromisoformat(max(dates))).days
+        passed = (today - max(dates)).days
         if passed >= 2:
             status = "OK"
         else:
             status = "休め"
         lines.append(f"{muscle} {passed} {status}")
     return lines
+
 
 def main():
     workouts = []
@@ -54,11 +55,22 @@ def main():
             print("kintore_log: エラー 1行は 日付 種目 部位 セット数 の4つで書いてください", file=sys.stderr)
             sys.exit(2)
         try:
+            workout_date = datetime.strptime(parts[0], "%Y-%m-%d").date()
+        except ValueError:
+            print("kintore_log: エラー 日付は YYYY-MM-DD 形式で書いてください", file=sys.stderr)
+            sys.exit(2)
+        if parts[2] not in MUSCLES:
+            print(f"kintore_log: エラー 部位は {', '.join(MUSCLES)} から選んでください", file=sys.stderr)
+            sys.exit(2)
+        try:
             number = int(parts[3])
         except ValueError:
             print("kintore_log: エラー セット数は数字で書いてください", file=sys.stderr)
             sys.exit(2)
-        workout = {"date": parts[0], "exercise": parts[1],
+        if number <= 0:
+            print("kintore_log: エラー セット数は1以上の整数で書いてください", file=sys.stderr)
+            sys.exit(2)
+        workout = {"date": workout_date, "exercise": parts[1],
                    "muscles": {parts[2]: 1.0}, "sets": number}
         workouts.append(workout)
     if not workouts:
@@ -66,6 +78,7 @@ def main():
         sys.exit(2)
     for line in analyze(workouts):
         print(line)
-        
+
+
 if __name__ == "__main__":
     main()
