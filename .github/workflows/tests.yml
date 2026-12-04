@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Akira Niitsuma
+# SPDX-FileCopyrightText: 2026 Akira Niitsuma
 # SPDX-License-Identifier: MIT
 name: tests
 
@@ -6,7 +6,7 @@ on: [push]
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
