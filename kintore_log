@@ -139,7 +139,7 @@ def read_workouts():
         if not parts[3].isascii() or not parts[3].isdigit():
             print("kintore_log: エラー セット数は半角の整数で書いてください", file=sys.stderr)
             sys.exit(2)
-        if parts[3].lstrip("+-").isdigit() and len(parts[3].lstrip("+-0")) > len(str(MAX_SETS)):
+        if parts[3].isdigit() and len(parts[3].lstrip("0")) > len(str(MAX_SETS)):
             print(f"kintore_log: エラー セット数は1〜{MAX_SETS}の整数で書いてください", file=sys.stderr)
             sys.exit(2)
         number = int(parts[3])
