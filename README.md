@@ -7,12 +7,12 @@
 
 - Ubuntu 24.04
 - Python 3.12
-- matplotlib（`--graph` オプションを使う場合のみ）
+- matplotlib 3.6.3（`--graph` オプションを使う場合のみ）
 
 ## インストール
 
 ```
-$ git clone https://github.com/tyokinnbako/kintore_log.git
+$ git clone [https://github.com/tyokinnbako/kintore_log.git](https://github.com/tyokinnbako/kintore_log.git)
 $ cd kintore_log
 ```
 
@@ -32,10 +32,16 @@ $ sudo apt install -y python3-matplotlib
 $ cat examples/workouts.txt | ./kintore_log
 ```
 
-レーダーチャートを画像として保存する場合は、`--graph` に出力ファイル名を指定します。
+レーダーチャートを画像として保存する場合は、`--graph` に出力ファイル名を指定します。対応形式は `png`、`jpg`、`pdf`、`svg` です（拡張子を付けない場合は `png` 形式で保存されます）。
 
 ```
 $ ./kintore_log --graph balance.png < examples/workouts.txt
+```
+
+使い方を表示する場合は `--help` を指定します。
+
+```
+$ ./kintore_log --help
 ```
 
 ## 入力
@@ -77,11 +83,15 @@ abs - NONE
 - `recovery`: 入力の中で最も新しい日を基準に、各部位を最後に鍛えてからの経過日数と状態を出します。2日以上たっていれば `OK`、2日未満なら `REST`、記録がない部位は `NONE` です。
 - `--graph`: 6部位の割合をレーダーチャートで描き、各部位の点の色で回復状態（緑: `OK`、赤: `REST`、灰: `NONE`）を表示します。
 
+サンプルデータ（`examples/workouts.txt`）から出力したレーダーチャートの例です。
+
+![レーダーチャートの出力例](examples/balance.png)
+
 入力形式に誤りがある場合、記録が1件もない場合、オプションや保存先が不正な場合は、標準エラー出力にメッセージを出して終了コード `2` で終わります。
 
 ## テスト
 
-グラフ出力のテストを含むため、`matplotlib` が必要です。
+グラフ出力のテストには `matplotlib` が必要です。`matplotlib` がない環境では、グラフ出力のテストだけ `SKIP` と表示して省略されます。
 
 ```
 $ bash test.bash
