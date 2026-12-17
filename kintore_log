@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Akira Niitsuma
 # SPDX-License-Identifier: MIT
 """筋トレ記録から部位バランスと回復日数を出すコマンド。"""
-
+import signal
 import sys
 from datetime import datetime
 
@@ -34,25 +34,33 @@ def analyze(workouts):
     for muscle in MUSCLES:
         dates = [w["date"] for w in workouts if muscle in w["muscles"]]
         if not dates:
-            lines.append(f"{muscle} - 未記録")
+            lines.append(f"{muscle} - NONE")
             continue
         passed = (today - max(dates)).days
         if passed >= 2:
             status = "OK"
         else:
-            status = "休め"
+            status = "REST"
         lines.append(f"{muscle} {passed} {status}")
     return lines
 
 
-def main():
+def read_workouts():
     workouts = []
-    for line in sys.stdin:
+    try:
+        lines = sys.stdin.readlines()
+    except UnicodeDecodeError:
+        print("kintore_log: エラー UTF-8のテキストを入力してください", file=sys.stderr)
+        sys.exit(2)
+    for line in lines:
         if not line.strip():
             continue
         parts = line.split()
         if len(parts) != 4:
             print("kintore_log: エラー 1行は 日付 種目 部位 セット数 の4つで書いてください", file=sys.stderr)
+            sys.exit(2)
+        if len(parts[0]) != 10:
+            print("kintore_log: エラー 日付は YYYY-MM-DD 形式で書いてください", file=sys.stderr)
             sys.exit(2)
         try:
             workout_date = datetime.strptime(parts[0], "%Y-%m-%d").date()
@@ -62,10 +70,13 @@ def main():
         if parts[2] not in MUSCLES:
             print(f"kintore_log: エラー 部位は {', '.join(MUSCLES)} から選んでください", file=sys.stderr)
             sys.exit(2)
+        if not parts[3].isascii():
+            print("kintore_log: エラー セット数は半角の整数で書いてください", file=sys.stderr)
+            sys.exit(2)
         try:
             number = int(parts[3])
         except ValueError:
-            print("kintore_log: エラー セット数は数字で書いてください", file=sys.stderr)
+            print("kintore_log: エラー セット数は半角の整数で書いてください", file=sys.stderr)
             sys.exit(2)
         if number <= 0:
             print("kintore_log: エラー セット数は1以上の整数で書いてください", file=sys.stderr)
@@ -76,6 +87,12 @@ def main():
     if not workouts:
         print("kintore_log: エラー 筋トレ記録がありません", file=sys.stderr)
         sys.exit(2)
+    return workouts
+
+
+def main():
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    workouts = read_workouts()
     for line in analyze(workouts):
         print(line)
 
