@@ -81,6 +81,8 @@ abs - NONE
 
 ## テスト
 
+グラフ出力のテストを含むため、`matplotlib` が必要です。
+
 ```
 $ bash test.bash
 ```
