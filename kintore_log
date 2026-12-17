@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Akira Niitsuma
 # SPDX-License-Identifier: MIT
 """筋トレ記録から部位バランスと回復日数を出すコマンド。"""
+import math
 import signal
 import sys
 from datetime import datetime
@@ -9,40 +10,105 @@ from datetime import datetime
 MUSCLES = ["chest", "back", "shoulders", "arms", "legs", "abs"]
 
 
-def analyze(workouts):
-    lines = []
+def summarize(workouts):
     sets = {muscle: 0.0 for muscle in MUSCLES}
     for workout in workouts:
         for muscle, involvement in workout["muscles"].items():
             if muscle in sets:
                 sets[muscle] += workout["sets"] * involvement
     total = sum(sets.values())
-    lines.append("balance")
+    shares = {}
     for muscle in MUSCLES:
         if total > 0:
-            share = sets[muscle] / total * 100
+            shares[muscle] = sets[muscle] / total * 100
         else:
-            share = 0.0
-        lines.append(f"{muscle} {sets[muscle]:.1f} {share:.1f}")
+            shares[muscle] = 0.0
     low = MUSCLES[0]
     for muscle in MUSCLES:
         if sets[muscle] < sets[low]:
             low = muscle
-    lines.append("low " + low)
     today = max(workout["date"] for workout in workouts)
-    lines.append("recovery")
+    days = {}
+    statuses = {}
     for muscle in MUSCLES:
         dates = [w["date"] for w in workouts if muscle in w["muscles"]]
         if not dates:
-            lines.append(f"{muscle} - NONE")
+            days[muscle] = None
+            statuses[muscle] = "NONE"
             continue
         passed = (today - max(dates)).days
+        days[muscle] = passed
         if passed >= 2:
-            status = "OK"
+            statuses[muscle] = "OK"
         else:
-            status = "REST"
-        lines.append(f"{muscle} {passed} {status}")
+            statuses[muscle] = "REST"
+    return {
+        "sets": sets,
+        "shares": shares,
+        "low": low,
+        "days": days,
+        "statuses": statuses,
+    }
+
+
+def analyze(workouts):
+    summary = summarize(workouts)
+    lines = ["balance"]
+    for muscle in MUSCLES:
+        lines.append(f"{muscle} {summary['sets'][muscle]:.1f} {summary['shares'][muscle]:.1f}")
+    lines.append("low " + summary["low"])
+    lines.append("recovery")
+    for muscle in MUSCLES:
+        if summary["days"][muscle] is None:
+            lines.append(f"{muscle} - NONE")
+        else:
+            lines.append(f"{muscle} {summary['days'][muscle]} {summary['statuses'][muscle]}")
     return lines
+
+
+def save_graph(workouts, filename):
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        print("kintore_log: エラー グラフ出力には matplotlib が必要です", file=sys.stderr)
+        sys.exit(2)
+
+    summary = summarize(workouts)
+    angles = [i * 2 * math.pi / len(MUSCLES) for i in range(len(MUSCLES))]
+    values = [summary["shares"][muscle] for muscle in MUSCLES]
+    angles_closed = angles + [angles[0]]
+    values_closed = values + [values[0]]
+
+    colors = {"OK": "#2ca02c", "REST": "#d62728", "NONE": "#7f7f7f"}
+
+    fig, ax = plt.subplots(figsize=(6, 6), subplot_kw={"polar": True})
+    ax.plot(angles_closed, values_closed, color="#1f77b4", linewidth=2)
+    ax.fill(angles_closed, values_closed, color="#1f77b4", alpha=0.2)
+
+    for angle, muscle in zip(angles, MUSCLES):
+        status = summary["statuses"][muscle]
+        ax.plot(angle, summary["shares"][muscle], "o", color=colors[status], markersize=9)
+
+    ax.plot([], [], "o", color=colors["OK"], label="OK (>= 2 days)")
+    ax.plot([], [], "o", color=colors["REST"], label="REST (< 2 days)")
+    ax.plot([], [], "o", color=colors["NONE"], label="NONE (no log)")
+
+    ax.set_xticks(angles)
+    ax.set_xticklabels(MUSCLES)
+    ax.set_ylim(0, 100)
+    ax.set_title("Workout Balance (%) and Recovery", pad=20)
+    ax.legend(loc="upper right", bbox_to_anchor=(1.25, 1.15))
+    fig.tight_layout()
+
+    try:
+        fig.savefig(filename)
+    except (OSError, ValueError):
+        print(f"kintore_log: エラー 画像を保存できません: {filename}", file=sys.stderr)
+        sys.exit(2)
+    finally:
+        plt.close(fig)
 
 
 def read_workouts():
@@ -92,9 +158,21 @@ def read_workouts():
 
 def main():
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    graph_file = None
+    if len(sys.argv) == 1:
+        pass
+    elif len(sys.argv) == 3 and sys.argv[1] == "--graph":
+        graph_file = sys.argv[2]
+    else:
+        print("kintore_log: 使い方 ./kintore_log [--graph 出力ファイル名]", file=sys.stderr)
+        sys.exit(2)
+
     workouts = read_workouts()
-    for line in analyze(workouts):
-        print(line)
+    if graph_file is not None:
+        save_graph(workouts, graph_file)
+    else:
+        for line in analyze(workouts):
+            print(line)
 
 
 if __name__ == "__main__":
