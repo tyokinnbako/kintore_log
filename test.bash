@@ -52,10 +52,10 @@ fi
 
 # 2. 単一行入力
 out=$(echo "2026-11-20 squat legs 5" | ./kintore_log)
-echo "$out" | grep -q "^legs 5.0 100.0$" || exit 1
-echo "$out" | grep -q "^low chest$" || exit 1
-echo "$out" | grep -q "^legs 0 REST$" || exit 1
-echo "$out" | grep -q "^chest - NONE$" || exit 1
+echo "$out" | grep -q "^legs 5.0 100.0$" || { echo "NG: single line legs" >&2; exit 1; }
+echo "$out" | grep -q "^low chest$" || { echo "NG: single line low" >&2; exit 1; }
+echo "$out" | grep -q "^legs 0 REST$" || { echo "NG: single line recovery" >&2; exit 1; }
+echo "$out" | grep -q "^chest - NONE$" || { echo "NG: single line NONE" >&2; exit 1; }
 
 # 3. 空行混在・日付順不同・同日同部位の合算・回復日数境界（1日=REST, 2日=OK）
 input=$(cat << 'EOT'
@@ -68,24 +68,42 @@ input=$(cat << 'EOT'
 EOT
 )
 out=$(./kintore_log <<< "$input")
-echo "$out" | grep -q "^back 5.0 62.5$" || exit 1
-echo "$out" | grep -q "^chest 2.0 25.0$" || exit 1
-echo "$out" | grep -q "^arms 1.0 12.5$" || exit 1
-echo "$out" | grep -q "^low shoulders$" || exit 1
-echo "$out" | grep -q "^chest 2 OK$" || exit 1
-echo "$out" | grep -q "^arms 1 REST$" || exit 1
-echo "$out" | grep -q "^back 0 REST$" || exit 1
+echo "$out" | grep -q "^back 5.0 62.5$" || { echo "NG: merged back" >&2; exit 1; }
+echo "$out" | grep -q "^chest 2.0 25.0$" || { echo "NG: merged chest" >&2; exit 1; }
+echo "$out" | grep -q "^arms 1.0 12.5$" || { echo "NG: merged arms" >&2; exit 1; }
+echo "$out" | grep -q "^low shoulders$" || { echo "NG: merged low" >&2; exit 1; }
+echo "$out" | grep -q "^chest 2 OK$" || { echo "NG: boundary 2 days" >&2; exit 1; }
+echo "$out" | grep -q "^arms 1 REST$" || { echo "NG: boundary 1 day" >&2; exit 1; }
+echo "$out" | grep -q "^back 0 REST$" || { echo "NG: boundary 0 day" >&2; exit 1; }
 
-# 4. パイプ連携テスト
+# 4. --help テスト（終了コード0・標準出力に使い方・標準エラーが空）
+help_out=$(mktemp)
+help_err=$(mktemp)
+./kintore_log --help > "$help_out" 2> "$help_err"
+help_status=$?
+if [ "$help_status" -ne 0 ] || [ ! -s "$help_out" ] || [ -s "$help_err" ]; then
+    echo "NG: --help failed (status=$help_status)" >&2
+    rm -f "$help_out" "$help_err"
+    exit 1
+fi
+grep -q -- "--graph" "$help_out" || {
+    echo "NG: --help output missing --graph" >&2
+    rm -f "$help_out" "$help_err"
+    exit 1
+}
+rm -f "$help_out" "$help_err"
+
+# 5. パイプ連携テスト
 pipe_err=$(mktemp)
 pipe_out=$(./kintore_log < examples/workouts.txt 2> "$pipe_err" | head -n 1)
 if [ "$pipe_out" != "balance" ] || [ -s "$pipe_err" ]; then
+    echo "NG: pipe test failed" >&2
     rm -f "$pipe_err"
     exit 1
 fi
 rm -f "$pipe_err"
 
-# 5. 異常系テスト（終了コード2・標準出力が空・Tracebackなし）
+# 6. 異常系テスト（終了コード2・標準出力が空・Tracebackなし）
 check_error ./kintore_log < /dev/null
 check_error ./kintore_log < <(printf '\n   \n')
 check_error ./kintore_log <<< "2026/11/20 bench chest 3"
@@ -94,6 +112,8 @@ check_error ./kintore_log <<< "2026-1-5 bench chest 3"
 check_error ./kintore_log <<< "2026-11-20 bench neck 3"
 check_error ./kintore_log <<< "2026-11-20 bench chest abc"
 check_error ./kintore_log <<< "2026-11-20 bench chest ３"
+check_error ./kintore_log <<< "2026-11-20 bench chest 3_0"
+check_error ./kintore_log <<< "2026-11-20 bench chest +3"
 check_error ./kintore_log <<< "2026-11-20 bench chest 0"
 check_error ./kintore_log <<< "2026-11-20 bench chest -2"
 check_error ./kintore_log <<< "2026-11-20 bench chest 1.5"
@@ -102,24 +122,47 @@ check_error ./kintore_log <<< "2026-11-20 bench chest 3 extra"
 check_error ./kintore_log < <(printf "2026-11-20 bench chest 3\n2026-11-21 bad line\n")
 check_error ./kintore_log < <(printf '\xff\xfe\n')
 
-# 6. --graph 正常系テスト（PNG出力・標準出力/エラーが空）
-graph_file=$(mktemp --suffix=.png)
-graph_out=$(mktemp)
-graph_err=$(mktemp)
-./kintore_log --graph "$graph_file" < examples/workouts.txt > "$graph_out" 2> "$graph_err"
-if [ $? -ne 0 ] || [ -s "$graph_out" ] || [ -s "$graph_err" ] || [ ! -s "$graph_file" ]; then
-    rm -f "$graph_file" "$graph_out" "$graph_err"
-    exit 1
-fi
-python3 -c 'import sys; assert open(sys.argv[1], "rb").read(8) == b"\x89PNG\r\n\x1a\n"' "$graph_file" || {
-    rm -f "$graph_file" "$graph_out" "$graph_err"
-    exit 1
-}
-rm -f "$graph_file" "$graph_out" "$graph_err"
-
-# 7. --graph・オプション異常系テスト
+# 7. オプション異常系テスト
 check_error ./kintore_log --graph < /dev/null
 check_error ./kintore_log --unknown < /dev/null
-check_error ./kintore_log --graph /no/such/dir/out.png < examples/workouts.txt
+
+# 8. --graph テスト（matplotlibがない環境ではSKIP）
+if python3 -c "import matplotlib" 2>/dev/null; then
+    graph_file=$(mktemp --suffix=.png)
+    graph_out=$(mktemp)
+    graph_err=$(mktemp)
+    ./kintore_log --graph "$graph_file" < examples/workouts.txt > "$graph_out" 2> "$graph_err"
+    graph_status=$?
+    if [ "$graph_status" -ne 0 ]; then
+        echo "NG: --graph exit=$graph_status" >&2
+        rm -f "$graph_file" "$graph_out" "$graph_err"
+        exit 1
+    fi
+    if [ -s "$graph_out" ]; then
+        echo "NG: --graph stdout is not empty" >&2
+        rm -f "$graph_file" "$graph_out" "$graph_err"
+        exit 1
+    fi
+    if [ -s "$graph_err" ]; then
+        echo "NG: --graph stderr is not empty" >&2
+        rm -f "$graph_file" "$graph_out" "$graph_err"
+        exit 1
+    fi
+    if [ ! -s "$graph_file" ]; then
+        echo "NG: --graph output file is empty" >&2
+        rm -f "$graph_file" "$graph_out" "$graph_err"
+        exit 1
+    fi
+    python3 -c 'import sys; assert open(sys.argv[1], "rb").read(8) == b"\x89PNG\r\n\x1a\n"' "$graph_file" || {
+        echo "NG: --graph output is not a valid PNG" >&2
+        rm -f "$graph_file" "$graph_out" "$graph_err"
+        exit 1
+    }
+    rm -f "$graph_file" "$graph_out" "$graph_err"
+
+    check_error ./kintore_log --graph /no/such/dir/out.png < examples/workouts.txt
+else
+    echo "SKIP: matplotlib not installed"
+fi
 
 echo OK
