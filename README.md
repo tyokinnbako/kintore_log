@@ -12,7 +12,7 @@
 ## インストール
 
 ```
-$ git clone [https://github.com/tyokinnbako/kintore_log.git](https://github.com/tyokinnbako/kintore_log.git)
+$ git clone https://github.com/tyokinnbako/kintore_log.git
 $ cd kintore_log
 ```
 
@@ -55,7 +55,7 @@ $ ./kintore_log --help
 - 日付: トレーニングした日（`YYYY-MM-DD` 形式、月と日は2桁で0埋め）
 - 種目名: メモ用の文字列（スペースは含められません。集計には使いません）
 - 部位: `chest`、`back`、`shoulders`、`arms`、`legs`、`abs` のいずれか
-- セット数: 1以上の半角整数
+- セット数: セット数（1〜1000の整数）
 
 ## 出力
 
