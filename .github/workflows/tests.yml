@@ -9,7 +9,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: bash test.bash
+      - name: Install matplotlib
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-matplotlib
+      - name: Run tests
+        run: bash test.bash
