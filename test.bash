@@ -165,4 +165,25 @@ else
     echo "SKIP: matplotlib not installed"
 fi
 
+
+# セット数上限の境界値（1000は通る）
+out=$(echo "2026-11-20 bench chest 1000" | ./kintore_log)
+echo "$out" | grep -q "^chest 1000.0 100.0$" || { echo "max sets boundary failed" >&2; exit 1; }
+
+# セット数上限超過・巨大数値（1001・400桁・5000桁で例外を出さずに終了コード2）
+big400=$(printf '1%.0s' {1..400})
+big5000=$(printf '1%.0s' {1..5000})
+for bad in 1001 "$big400" "$big5000"; do
+    out_f=$(mktemp)
+    err_f=$(mktemp)
+    echo "2026-11-20 bench chest $bad" | ./kintore_log > "$out_f" 2> "$err_f"
+    st=$?
+    if [ "$st" -ne 2 ] || [ -s "$out_f" ] || [ ! -s "$err_f" ] || grep -q "Traceback" "$err_f"; then
+        echo "huge sets check failed (len=${#bad}, exit=$st)" >&2
+        rm -f "$out_f" "$err_f"
+        exit 1
+    fi
+    rm -f "$out_f" "$err_f"
+done
+
 echo OK
