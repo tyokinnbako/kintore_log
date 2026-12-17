@@ -8,14 +8,13 @@ import sys
 from datetime import datetime
 
 MUSCLES = ["chest", "back", "shoulders", "arms", "legs", "abs"]
+USAGE = "使い方: ./kintore_log [--graph 出力ファイル名] [--help]"
 
 
 def summarize(workouts):
     sets = {muscle: 0.0 for muscle in MUSCLES}
     for workout in workouts:
-        for muscle, involvement in workout["muscles"].items():
-            if muscle in sets:
-                sets[muscle] += workout["sets"] * involvement
+        sets[workout["muscle"]] += workout["sets"]
     total = sum(sets.values())
     shares = {}
     for muscle in MUSCLES:
@@ -31,7 +30,7 @@ def summarize(workouts):
     days = {}
     statuses = {}
     for muscle in MUSCLES:
-        dates = [w["date"] for w in workouts if muscle in w["muscles"]]
+        dates = [w["date"] for w in workouts if w["muscle"] == muscle]
         if not dates:
             days[muscle] = None
             statuses[muscle] = "NONE"
@@ -136,19 +135,15 @@ def read_workouts():
         if parts[2] not in MUSCLES:
             print(f"kintore_log: エラー 部位は {', '.join(MUSCLES)} から選んでください", file=sys.stderr)
             sys.exit(2)
-        if not parts[3].isascii():
+        if not parts[3].isascii() or not parts[3].isdigit():
             print("kintore_log: エラー セット数は半角の整数で書いてください", file=sys.stderr)
             sys.exit(2)
-        try:
-            number = int(parts[3])
-        except ValueError:
-            print("kintore_log: エラー セット数は半角の整数で書いてください", file=sys.stderr)
-            sys.exit(2)
+        number = int(parts[3])
         if number <= 0:
             print("kintore_log: エラー セット数は1以上の整数で書いてください", file=sys.stderr)
             sys.exit(2)
         workout = {"date": workout_date, "exercise": parts[1],
-                   "muscles": {parts[2]: 1.0}, "sets": number}
+                   "muscle": parts[2], "sets": number}
         workouts.append(workout)
     if not workouts:
         print("kintore_log: エラー 筋トレ記録がありません", file=sys.stderr)
@@ -161,10 +156,13 @@ def main():
     graph_file = None
     if len(sys.argv) == 1:
         pass
+    elif len(sys.argv) == 2 and sys.argv[1] == "--help":
+        print(USAGE)
+        sys.exit(0)
     elif len(sys.argv) == 3 and sys.argv[1] == "--graph":
         graph_file = sys.argv[2]
     else:
-        print("kintore_log: 使い方 ./kintore_log [--graph 出力ファイル名]", file=sys.stderr)
+        print(f"kintore_log: {USAGE}", file=sys.stderr)
         sys.exit(2)
 
     workouts = read_workouts()
